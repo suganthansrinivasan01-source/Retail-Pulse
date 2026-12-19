@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Beat</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c1b19;--mut:#6f6c64;--line:#e4e1d8;--acc:#0b6b4f;--accbg:#e3f2ec;--warn:#b4541a;--warnbg:#fbeee3;--bad:#a8281c;--r:14px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+#app{max-width:520px;margin:0 auto;padding:0 14px 90px}
+header{position:sticky;top:0;background:var(--bg);padding:12px 0 8px;z-index:5;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}select,input,textarea{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%}
+select{width:auto;max-width:55%}a{color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0}
+.stop{display:block;cursor:pointer}.stop.done{opacity:.55}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.name{font-weight:650}.sub{color:var(--mut);font-size:14px}.why{font-size:14px;margin-top:6px}
+.chip{display:inline-block;padding:3px 9px;border-radius:99px;background:#efede6;font-size:12.5px;color:#444}
+.A{background:#1c1b19;color:#fff}.st-Slipping,.st-Lapsed{background:var(--warnbg);color:var(--warn)}.st-Billing{background:var(--accbg);color:var(--acc)}
+.week{display:flex;gap:6px;margin:6px 0 2px}.week div{flex:1;text-align:center;padding:7px 0;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:12px;color:var(--mut)}
+.week .on{border-color:var(--acc);color:var(--acc);font-weight:700}.week small{display:block;font-size:11px}
+button{font:inherit;border:0;border-radius:12px;padding:14px;background:var(--acc);color:#fff;font-weight:650;width:100%;cursor:pointer}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.opt{padding:9px 12px;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:14.5px;cursor:pointer;user-select:none}
+.opt.sel{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:650}
+.step{display:flex;gap:12px}.num{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.step.ok .num{background:var(--acc);border-color:var(--acc);color:#fff}.step>div:last-child{flex:1}
+.big{font-size:26px;font-weight:700}.mut{color:var(--mut)}.bar{display:flex;gap:6px;align-items:flex-end;height:64px;margin-top:8px}
+.bar div{flex:1;background:#cfe6dc;border-radius:4px 4px 0 0;position:relative}.bar div.cur{background:var(--acc)}.bar span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut)}
+.foot{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 14px 14px}.foot>div{max-width:520px;margin:0 auto}
+.modal{position:fixed;inset:0;background:#0006;display:flex;align-items:flex-end;z-index:9}.modal>div{background:#fff;width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding:18px}
+.back{background:none;color:var(--acc);width:auto;padding:6px 0;font-weight:600}.note{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inr=v=>v>=1e5?'₹'+(v/1e5).toFixed(1)+'L':'₹'+Math.round(v/1e3)+'k';
+const api=(p,b)=>fetch('/api/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+let bdms=[], bdm=+localStorage.bdm||0, V=null; // V = active visit state
+
+async function boot(){bdms=await api('bdms'); if(!bdm||!bdms.find(b=>b.id==bdm)) bdm=bdms[0].id; home();}
+function head(title,back){return `<header>${back?`<button class="back" onclick="${back}">‹ Back</button>`:''}<h1>${esc(title)}</h1>${back?'':`<select onchange="bdm=+this.value;localStorage.bdm=bdm;home()">${bdms.map(b=>`<option value="${b.id}" ${b.id==bdm?'selected':''}>${esc(b.name)} · ${esc(b.towns.join(', '))}</option>`).join('')}</select>`}</header>`}
+
+async function home(){
+  const t=await api('today?bdm='+bdm);
+  app.innerHTML=head('Today · '+t.day_name)+
+   (t.open_visit?`<div class="card" style="border-color:var(--acc)"><b>Visit in progress</b><div class="sub">Pick up where you left off.</div><div style="margin-top:10px"><button onclick="resume(${t.open_visit.id},'${t.open_visit.outlet}')">Resume visit</button></div></div>`:'')+
+   `<div class="week">${t.week.map(w=>`<div class="${w.day==t.day?'on':''}">${['Mon','Tue','Wed','Thu','Fri','Sat'][w.day]}<small>${w.done}/${w.n}</small></div>`).join('')}</div>
+    <input id="q" placeholder="Find any outlet in your territory" oninput="search(this.value)" style="margin:10px 0 4px"><div id="res"></div>
+    <div id="list">${t.stops.length?t.stops.map(stop).join(''):'<div class="card sub">No stops planned for today.</div>'}</div>
+    <p class="sub" style="text-align:center;margin-top:18px">Plan is ranked by billing at stake. Numbers are from ${t.asof} billing. <a href="/manager.html">Manager view</a></p>`;
+}
+function stop(o){return `<div class="card stop ${o.visited?'done':''}" onclick="outlet('${o.code}')">
+  <div class="row"><div class="name">${esc(o.name)}</div><div>${o.tier=='A'?'<span class="chip A">A</span> ':''}<span class="chip st-${o.state}">${o.state}</span></div></div>
+  <div class="sub">${esc(o.type)} · ${esc(o.owner)}${o.visited?' · ✓ visited':''}</div><div class="why">${esc(o.why)}</div>
+  <div class="sub" style="margin-top:4px">${esc(o.last_label)} this month · ${esc(o.prev_label)} last month</div></div>`}
+let st; async function search(v){clearTimeout(st);st=setTimeout(async()=>{ if(!v.trim()){ $('#res').innerHTML='';$('#list').style.display='';return}
+  $('#list').style.display='none'; const r=await api('search?bdm='+bdm+'&q='+encodeURIComponent(v)); $('#res').innerHTML=r.map(stop).join('')||'<div class="card sub">No match.</div>'},200)}
+
+async function outlet(code){
+  const o=await api('outlet/'+code), mx=Math.max(...o.series.map(s=>s.value),1);
+  app.innerHTML=head(o.name,'home()')+`<div class="card"><div class="sub">${esc(o.type)} · ${esc(o.town)} · Owner ${esc(o.owner)} · Credit ${o.credit_days==null?'unknown':o.credit_days==0?'COD':o.credit_days+' days'}</div>
+   <div class="row" style="margin-top:10px"><div><div class="sub">This month</div><div class="big">${inr(o.last)}</div></div><div style="text-align:right"><div class="sub">Last month</div><div class="big mut">${inr(o.prev)}</div></div></div>
+   <div class="bar" style="margin-bottom:22px">${o.series.map((s,i)=>`<div class="${i==o.series.length-1?'cur':''}" style="height:${Math.max(3,s.value/mx*100)}%"><span>${s.m}</span></div>`).join('')}</div>
+   <div class="why"><b>Why this visit:</b> ${esc(o.why)}</div></div>
+   ${o.history.length?`<div class="card"><b>Last visits</b>${o.history.map(h=>`<div class="sub" style="margin-top:6px">${h.when} · ${esc(h.bdm)}: ${esc(h.blocker||'no blocker noted')}${h.help?' → '+esc(h.help):''}</div>`).join('')}</div>`:''}
+   <div class="foot"><div><button onclick="checkin('${o.code}')">Check in at this shop</button></div></div>`;
+}
+
+function checkin(code,pin,skip,gps){
+  const go=async g=>{const r=await api('checkin',{bdm,outlet:code,pin,skip_pin:skip,...g});
+    if(r.error) return alert(r.error);
+    if(r.need_pin) return askPin(code,r,g);
+    start(r.visit_id,code,r.flags,r.dist)};
+  if(gps) return go(gps);
+  if(!navigator.geolocation) return fallback(code,go);
+  modal('<b>Finding your location…</b><div class="sub">Stand inside the shop.</div>');
+  navigator.geolocation.getCurrentPosition(p=>{closeModal();go({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,source:'device'})},()=>fallback(code,go),{enableHighAccuracy:true,timeout:9000,maximumAge:0});
+}
+async function fallback(code,go){
+  const o=await api('outlet/'+code);
+  modal(`<b>Could not get GPS</b><div class="sub" style="margin:6px 0 12px">Browsers only share location on https or localhost. On a laptop demo, you can simulate standing at the shop.</div>
+   <button onclick="closeModal();window._d()">Simulate GPS at this shop (demo)</button><div style="height:8px"></div><button class="sec" onclick="closeModal();window._n()">Check in without GPS</button>`);
+  window._d=async()=>{const r=await api('outlet/'+code); const m=await fetch('/api/locate?code='+code).then(r=>r.json()); go({lat:m.lat,lng:m.lng,acc:15,source:'demo'})};
+  window._n=()=>go({});
+}
+function askPin(code,r,g){
+  modal(`<b>Which shop are you in?</b><div class="sub" style="margin:6px 0">${r.candidates.length>1?'Nearby: '+r.candidates.map(c=>esc(c.name)+' ('+c.dist+' m)').join(', ')+'. ':'No reliable location. '}Ask the owner for the last 4 digits of their mobile number. It proves you are at <b>${esc(r.outlet.name)}</b>.</div>
+   <input id="pin" inputmode="numeric" maxlength="4" placeholder="Last 4 digits" style="margin:10px 0"><button onclick="const p=$('#pin').value;closeModal();checkin('${code}',p,false,${JSON.stringify(g).replace(/"/g,'&quot;')})">Confirm</button>
+   <div style="height:8px"></div><button class="sec" onclick="closeModal();checkin('${code}',null,true,${JSON.stringify(g).replace(/"/g,'&quot;')})">Skip (marked unverified)</button>`);
+}
+function modal(h){closeModal();const m=document.createElement('div');m.className='modal';m.id='modal';m.innerHTML='<div>'+h+'</div>';document.body.appendChild(m)}
+function closeModal(){$('#modal')?.remove()}
+
+async function resume(id,code){start(id,code,[],null)}
+async function start(id,code,flags,dist){
+  const o=await api('outlet/'+code);
+  V={id,code,o,blocker:null,help:null,collected:null,units:null,visited:false,notes:'',next:''}; visit(flags);
+}
+function visit(flags){
+  const {o}=V, c=o.checklist;
+  const ok=[V.visited, !!V.blocker, !!V.help, V.collected!==null, V.units!==null], n=ok.filter(Boolean).length;
+  const S=(i,body)=>`<div class="card step ${ok[i]?'ok':''}"><div class="num">${ok[i]?'✓':i+1}</div><div><div class="name">${esc(c[i])}</div>${body}</div></div>`;
+  const chips=(arr,k)=>`<div class="chips">${arr.map(x=>`<div class="opt ${V[k]==x?'sel':''}" onclick="V.${k}=V.${k}=='${x.replace(/'/g,"\\'")}'?null:'${x.replace(/'/g,"\\'")}';visit()">${esc(x)}</div>`).join('')}</div>`;
+  app.innerHTML=head(o.name,'if(confirm(\'Leave this visit open and go back?\'))home()')+
+   (flags&&flags.includes('unverified_outlet')?'<div class="note">Not confirmed which shop you are in. This visit will show as unverified.</div>':'')+
+   S(0,`<div class="row" style="margin:8px 0"><div><div class="sub">This month</div><div class="big">${inr(o.last)}</div></div><div style="text-align:right"><div class="sub">Last month</div><div class="big mut">${inr(o.prev)}</div></div></div><div class="sub">${esc(o.why)}</div>
+     <div class="chips"><div class="opt ${V.visited?'sel':''}" onclick="V.visited=!V.visited;visit()">Done, we went through it</div></div>`)+
+   S(1,chips(o.blockers,'blocker'))+S(2,chips(o.help,'help'))+
+   S(3,`<div class="sub">Credit: ${o.credit_days==null?'unknown':o.credit_days==0?'COD':o.credit_days+' days'}</div><input type="number" inputmode="numeric" placeholder="Amount collected, ₹" value="${V.collected??''}" onchange="V.collected=this.value===''?null:+this.value;visit()" style="margin-top:8px"><div class="chips"><div class="opt" onclick="V.collected=0;visit()">Nothing due</div></div>`)+
+   S(4,`<input type="number" inputmode="numeric" placeholder="Units ordered" value="${V.units??''}" onchange="V.units=this.value===''?null:+this.value;visit()" style="margin-top:8px"><div class="chips"><div class="opt" onclick="V.units=0;visit()">No order today</div></div>`)+
+   `<div class="card"><div class="sub">Next visit (optional)</div><input type="date" value="${V.next}" onchange="V.next=this.value"><textarea rows="2" placeholder="Anything else worth remembering" style="margin-top:8px" onchange="V.notes=this.value">${esc(V.notes)}</textarea></div>
+   <div class="foot"><div><button onclick="finish()">Finish visit · ${n}/5 done</button></div></div>`;
+}
+async function finish(){
+  const ok=[V.visited,!!V.blocker,!!V.help,V.collected!==null,V.units!==null], steps={}; ok.forEach((x,i)=>steps[i+1]=x);
+  if(ok.filter(Boolean).length<3 && !confirm('Fewer than 3 of 5 steps done. Finish anyway?')) return;
+  await api('visit/'+V.id+'/finish',{steps,blocker:V.blocker,help:V.help,collected:V.collected,order_units:V.units,next_visit:V.next||null,notes:V.notes});
+  V=null; home();
+}
+boot();
+</script></body></html>

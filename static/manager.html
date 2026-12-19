@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beat · Manager</title>
+<style>
+:root{--bg:#f6f5f1;--ink:#1c1b19;--mut:#6f6c64;--line:#e4e1d8;--acc:#0b6b4f;--warn:#b4541a;--bad:#a8281c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1150px;margin:0 auto;padding:18px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:26px 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.mut{color:var(--mut)}a{color:var(--acc)}
+.seg button{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:99px;font:inherit;cursor:pointer}.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mut);font-weight:600;background:#faf9f6}.scroll{overflow-x:auto}
+.pill{padding:2px 8px;border-radius:99px;font-size:12.5px;font-weight:650}.g{background:#e3f2ec;color:var(--acc)}.o{background:#fbeee3;color:var(--warn)}.r{background:#f8e4e1;color:var(--bad)}
+.bl{display:flex;align-items:center;gap:10px;margin:5px 0}.bl div:first-child{width:230px}.bl i{display:block;height:14px;background:var(--acc);border-radius:3px}
+.note{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}.note li{margin:3px 0}
+</style></head><body><main>
+<div class="top"><div><h1>Field coverage</h1><div class="mut" id="sub"></div></div>
+<div><span class="seg"><button id="d7" onclick="load(7)">7 days</button> <button id="d30" onclick="load(30)">30 days</button></span> &nbsp; <a href="/">BDM app</a></div></div>
+<h2>What the current visit log says (the one you do not trust)</h2><div id="base"></div>
+<h2>Is the time going to the outlets that matter? (new tool)</h2><div class="scroll"><table id="t"></table></div>
+<h2>What owners say is holding them back</h2><div id="bl"></div>
+<h2>Visits I should not take at face value</h2><div class="scroll"><table id="f"></table></div>
+<h2>Master data problems found (and how the tool handled them)</h2><div class="note" id="dq"></div>
+<script>
+const inr=v=>v>=1e5?'₹'+(v/1e5).toFixed(1)+'L':v>=1e3?'₹'+Math.round(v/1e3)+'k':'₹'+v;
+const pill=(v,g,o,suffix='%')=>`<span class="pill ${v>=g?'g':v>=o?'o':'r'}">${v}${suffix}</span>`;
+async function load(d){
+  document.querySelectorAll('.seg button').forEach(b=>b.classList.remove('on'));document.getElementById('d'+d).classList.add('on');
+  const m=await fetch('/api/manager?days='+d).then(r=>r.json());
+  sub.textContent=`${m.total_visits} completed visits in the last ${d} days. Billing figures are as of ${m.asof}.`;
+  t.innerHTML=`<tr><th>BDM</th><th>Visits</th><th>Outlets</th><th>Top outlets (A) reached</th><th>Time on A outlets</th><th>Avg min</th><th>Checklist done</th><th>Visits I can trust</th><th>Off-plan</th><th>Collected</th><th>Units ordered</th><th>Slipping revenue not visited</th></tr>`+
+   m.bdms.map(b=>`<tr><td><b>${b.name}</b><div class="mut" style="font-size:12px">${b.towns.join(', ')} · ${b.territory} outlets</div></td><td>${b.visits}</td><td>${b.outlets}</td>
+   <td>${b.a_visited}/${b.a_total}</td><td>${b.visits?pill(b.time_on_a,35,20):'-'}</td><td>${b.avg_min||'-'}</td><td>${b.visits?pill(b.steps_done,70,50):'-'}</td><td>${b.visits?pill(b.verified,85,65):'-'}</td><td>${b.visits?b.off_plan+'%':'-'}</td><td>${inr(b.collected)}</td><td>${b.orders}</td><td>${b.at_risk}</td></tr>`).join('');
+  const q=m.baseline;
+  if(q) base.innerHTML=`<div class="note"><b>${q.visits.toLocaleString()} visits logged, ${q.first} to ${q.last}.</b> Read against billing:<ul style="margin:6px 0 0;padding-left:18px">
+   <li><b>Time is not following money.</b> Top-tier (A) outlets bring <b>${q.a_billing_pct}%</b> of billing but got <b>${q.a_visit_pct}%</b> of visits. Average visits per outlet: A ${q.avg_visits.A}, B ${q.avg_visits.B}, C ${q.avg_visits.C}. The same for everyone.</li>
+   <li><b>${q.never_billed_pct}%</b> of visits went to the ${q.never_outlets} outlets that have never billed in these six months.</li>
+   <li><b>${q.no_talk_pct}%</b> of visits are "shop closed" or "owner not available". They count as visits but no conversation happened. ${q.no_duration_pct}% have no duration at all.</li>
+   <li>${q.sunday} visits on Sundays. ${q.heavy_days} BDM-days with more than 12 visits (the worst day is ${Math.max(...q.per_bdm.map(b=>b.max_day))}). ${q.same_day_repeat} outlet visited twice by the same BDM on one day. ${q.odd_hours} check-ins between 11 pm and 4 am.</li>
+   <li>${q.outside_pct}% of visits are in a town outside the BDM's territory. ${q.dup_code} visits were logged against the duplicate outlet codes.</li></ul></div>
+   <div class="scroll" style="margin-top:10px"><table><tr><th>BDM</th><th>Visits</th><th>Per day</th><th>Busiest day</th><th>No conversation</th><th>To never-billed outlets</th><th>Sundays</th></tr>`+
+   q.per_bdm.map(b=>`<tr><td>${b.name}</td><td>${b.visits}</td><td>${b.per_day}</td><td>${b.max_day}</td><td>${b.no_talk}%</td><td>${b.never}%</td><td>${b.sunday}</td></tr>`).join('')+`</table></div>`;
+  const mx=Math.max(1,...m.blockers.map(x=>x[1]));
+  bl.innerHTML=m.blockers.map(([k,n])=>`<div class="bl"><div>${k}</div><i style="width:${n/mx*300}px"></i><div>${n}</div></div>`).join('')||'<span class="mut">No visits yet.</span>';
+  f.innerHTML=`<tr><th>When</th><th>BDM</th><th>Outlet</th><th>Why flagged</th><th>GPS vs shop</th></tr>`+m.flagged.map(x=>`<tr><td>${x.when.replace('T',' ').slice(0,16)}</td><td>${x.bdm}</td><td>${x.outlet}, ${x.town}</td><td style="text-align:left;white-space:normal">${x.flags.join(' · ')}</td><td>${x.dist==null?'-':x.dist+' m'}</td></tr>`).join('');
+  const i=m.data_issues;
+  dq.innerHTML=`<ul style="margin:0;padding-left:18px"><li><b>${i.duplicate_codes_merged}</b> outlet codes are the same shop re-keyed (e.g. OA0800 = OA0407). Billing was merged into the original code.</li>
+  <li><b>${i.no_gps}</b> shops have no location on file. Their first verified visit captures one.</li><li><b>${i.no_phone}</b> shops have no usable phone, so the shared-wall check cannot confirm them. Those visits show as unverifiable.</li>
+  <li><b>${i.status_blank}</b> shops have no status, and status disagrees with billing (some "Inactive" shops bill heavily), so the tool ranks on billing and ignores the status column.</li>
+  <li>${i.missing_name} blank names, 19 spellings of 12 towns, mixed date, phone and credit formats were normalised.</li></ul>`;
+}
+load(7);
+</script></main></body></html>
